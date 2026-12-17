@@ -4,13 +4,24 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>NetZeker ESS Configurator</title>
-<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
-<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
-<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js" onerror="window.__cdnFail('React')"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js" onerror="window.__cdnFail('ReactDOM')"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js" onerror="window.__cdnFail('Babel')"></script>
 <script src="https://cdn.tailwindcss.com"></script>
+<script>
+  window.__err = function (t) {
+    var p = document.getElementById("status");
+    if (p) { p.className = "p-4 bg-red-50 text-red-700 text-sm whitespace-pre-wrap"; p.textContent = t; }
+  };
+  window.__cdnFail = function (n) { window.__err("Fout: kon " + n + " niet laden (CDN geblokkeerd of offline?)."); };
+  window.onerror = function (m, s, l) { window.__err("JavaScript-fout: " + m + " (regel " + l + ")"); return false; };
+  var _ce = console.error; console.error = function () { window.__err("Babel/React-fout: " + Array.prototype.join.call(arguments, " ").slice(0, 600)); _ce.apply(console, arguments); };
+</script>
 </head>
 <body class="bg-slate-100">
-<div id="root" class="max-w-3xl mx-auto"></div>
+<div id="root" class="max-w-3xl mx-auto">
+  <p id="status" class="p-8 text-center text-slate-500 text-sm">NetZeker ESS Configurator laadt…</p>
+</div>
 <script type="text/babel" data-presets="react">
 const { useState, useMemo } = React;
 
