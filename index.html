@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NetZeker ESS Configurator</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100">
+<div id="root" class="max-w-3xl mx-auto"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useMemo } = React;
+
+const KC = 4.56; // usable kWh per Pylontech US5000
+
+// Billit Import-referenties (bron: configurator-rules.md, tab "Billit Import" van ESS_Pricing_Builder); p = eenheidsprijs excl. btw
+const REF = {
+  "Omv-3kVA": { c: "Leveringen en werken: wandmontage van 1 × MultiPlus-II 48/3000/35-32 GX (3 kVA) incl. DC-verdeling, eenfasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "1590.02" },
+  "Omv-5kVA": { c: "Leveringen en werken: wandmontage van 1 × MultiPlus-II 48/5000/70-50 GX (5 kVA) incl. DC-verdeling, eenfasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "1814.45" },
+  "Omv-9kVA": { c: "Leveringen en werken: wandmontage van 3 × MultiPlus-II 48/3000/35-32 in driefasige opstelling (totaal 9 kVA), waarvan 1 in GX-uitvoering, incl. DC-verdeling, driefasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "3473.06" },
+  "Omv-15kVA": { c: "Leveringen en werken: wandmontage van 3 × MultiPlus-II 48/5000/70-50 in driefasige opstelling (totaal 15 kVA), waarvan 1 in GX-uitvoering, incl. DC-verdeling, driefasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "4110.41" },
+  "Batt-5kWh": { c: "Pylontech US5000 LiFePO4-batterij (4,8 kWh)", p: "1050.00" },
+  "Bebat": { c: "Bebat-milieubijdrage Pylontech US5000 LiFePO4-batterij (39,7 kg per module)", p: "114.73" },
+  "Bkp-1P": { c: "Uitbreiding van de bestaande verdeelkast met een afzonderlijke backup kring voor essentiële verbruikers (1-fasig): aansluiting van de AC-out-uitgang op de geselecteerde kringen (afstand < 3 m), incl. bijkomende differentieelschakelaar en automatische schakelaar volgens het AREI", p: "243.20" },
+  "Bkp-3P": { c: "Uitbreiding van de bestaande verdeelkast met een afzonderlijke backup kring voor essentiële verbruikers (3-fasig): aansluiting van de AC-out-uitgang op de geselecteerde kringen (afstand < 3 m), incl. bijkomende differentieelschakelaar en automatische schakelaar volgens het AREI", p: "456.16" },
+  "MPPT-250/85": { c: "Victron SmartSolar MPPT 250/85 zonnelaadregelaar (max. 250 V PV-ingang, 85 A laadstroom), DC-gekoppeld aan het batterijsysteem en geïntegreerd in de GX-sturing en VRM-monitoring", p: "849.56" },
+  "Rack-4B": { c: "19\" batterijkast voor 4 × Pylontech US5000, afmetingen (b × d × h): 60 × 60 × 85 cm", p: "413.85" },
+  "Rack-6B": { c: "19\" batterijkast voor 6 × Pylontech US5000, afmetingen (b × d × h): 60 × 50 × 130 cm", p: "460.00" },
+  "NRG-3P": { c: "3-fasige bidirectionele energiemeter", p: "153.37" },
+};
+const mk = (r, q = 1) => ({ r, c: (REF[r] || {}).c || r, q, p: String((REF[r] || {}).p ?? "") });
+
+const initial = {
+  custType: "particulier", firstName: "", lastName: "", street: "", postcode: "", city: "", email: "", phone: "", vat: "",
+  phase: "mono", inv3: "3",
+  goals: { basis: true, ev: false, wp: false, fornuis: false, andere: false },
+  kwh: { basis: "", ev: "", wp: "", fornuis: "", andere: "" },
+  injection: "", netwerk: { ethernet: false, wifi: false, tellerEthernet: false },
+  opts: { backup: false, batterijkast: false, zekeringkast: false, andere: false, andereTekst: "" },
+  meterDist: "", notes: "",
+  pv: "geen", pvAantal: "", pvWp: "", pvVoc: "",
+  advies: "",
+  materials: [mk("Omv-3kVA")],
+};
+
+function tryLoad() {
+  // Diepe merge per subobject, zodat een oudere opslag geen nieuwe velden breekt
+  try {
+    const s = JSON.parse(localStorage.getItem("nz-ess-config"));
+    if (!s) return initial;
+    return {
+      ...initial, ...s,
+      goals: { ...initial.goals, ...s.goals },
+      kwh: { ...initial.kwh, ...s.kwh },
+      netwerk: { ...initial.netwerk, ...s.netwerk },
+      opts: { ...initial.opts, ...s.opts },
+    };
+  } catch { return initial; }
+}
+function trySave(d) {
+  try { localStorage.setItem("nz-ess-config", JSON.stringify(d)); } catch {}
+}
+
+function App() {
+  const [d, setD] = useState(tryLoad);
+  const set = (k, v) => setD((s) => { const n = { ...s, [k]: v }; trySave(n); return n; });
+  const setSub = (k, kk, v) => setD((s) => { const n = { ...s, [k]: { ...s[k], [kk]: v } }; trySave(n); return n; });
+  const [copied, setCopied] = useState("");
+  const [driveMsg, setDriveMsg] = useState("");
+  const [driveCmd, setDriveCmd] = useState("");
+  const [offerMsg, setOfferMsg] = useState("");
+  const [offerCmd, setOfferCmd] = useState("");
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  // Belgische notatie: punt/komma als duizendscheiding ("4.000" of "4,000" = 4000), komma als decimaalteken ("4,5" = 4.5)
+  const num = (v) => {
+    let s = String(v ?? "").trim().replace(/\s/g, "");
+    if (!s) return 0;
+    if (s.includes(",")) {
+      // Komma = decimaalteken (evt. punten als duizendtalscheiding): "1.590,02" -> "1590.02"
+      s = s.replace(/\./g, "").replace(/,/g, ".");
+    } else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) {
+      // Punten als duizendtalscheiding: "1.590" of "1.590.000" -> "1590"
+      s = s.replace(/\./g, "");
+    }
+    // Anders: punt = decimaalteken ("1590.02") en blijft ongewijzigd
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  };
+
+  // Algemene getalnotatie x,xxx.xx (komma = duizendtalscheiding, punt = decimaal)
+  const fmt = (n, dec = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
+  // Jaarverbruik: enkel de AANGEVINKTE doelen tellen mee in het totaal
+  const goalKeys = ["basis", "ev", "wp", "fornuis", "andere"];
+  const totKwh = goalKeys.reduce((a, k) => a + (d.goals[k] ? num(d.kwh[k]) : 0), 0);
+
+  // Regels voor automatische materiaallijst (obv knowledge: Victron MultiPlus-II GX 3/5kVA + Pylontech US5000)
+  const pickModel = () =>
+    (d.goals.ev || d.goals.wp) ? "48/5000/70-50" : "48/3000/35-32";
+  // ~80% van dagverbruik als buffer, min. 2 modules per omvormer (regel: configurator-rules.md)
+  const batCount = () => {
+    const inv = d.phase === "3fase" && d.inv3 === "3" ? 3 : 1;
+    return Math.max(2 * inv, Math.ceil((totKwh / 365) * 0.8 / KC));
+  };
+  const buildMaterials = () => {
+    const model = pickModel();
+    const drie = d.phase === "3fase" && d.inv3 === "3";
+    const bat = batCount();
+    const rows = [];
+    // Omvormer(s), incl. bijhorende energiemeter (volgens Billit-referenties)
+    if (drie) rows.push(mk(model === "48/5000/70-50" ? "Omv-15kVA" : "Omv-9kVA"));
+    else {
+      rows.push(mk(model === "48/5000/70-50" ? "Omv-5kVA" : "Omv-3kVA"));
+      // 3-fase met 1 omvormer: aparte externe 3-fase energiemeter verplicht (ref. NRG-3P)
+      if (d.phase === "3fase") rows.push(mk("NRG-3P"));
+    }
+    // Batterij + Bebat-milieubijdrage per module
+    rows.push(mk("Batt-5kWh", bat));
+    rows.push(mk("Bebat", bat));
+    // Opties
+    if (d.opts.batterijkast) {
+      if (bat <= 4) rows.push(mk("Rack-4B"));
+      else for (let i = 0, n = Math.ceil(bat / 6); i < n; i++) rows.push(mk("Rack-6B"));
+    }
+    if (d.opts.zekeringkast) rows.push({ r: "", c: "Extra zekeringkast", q: 1, p: "" });
+    if (d.opts.andere) rows.push({ r: "", c: d.opts.andereTekst || "Andere", q: 1, p: "" });
+    if (d.opts.backup) rows.push(mk(drie ? "Bkp-3P" : "Bkp-1P"));
+    if (d.pv === "nieuw") rows.push(mk("MPPT-250/85"));
+    return rows;
+  };
+
+  const tips = useMemo(() => {
+    const t = [];
+    const three = d.phase === "3fase" && d.inv3 === "3";
+    const daily = totKwh / 365;
+    const advise5 = d.goals.ev || d.goals.wp;
+    const model = pickModel();
+    t.push({
+      h: "Omvormerkeuze",
+      b: (three
+        ? `3-fase: 3 eenheden nodig: 1× MultiPlus-II GX ${model} + 2× MultiPlus-II ${model} (slechts 1 GX per systeem).`
+        : d.phase === "3fase" && d.inv3 === "1"
+          ? `3-fase met 1 omvormer: 1× MultiPlus-II GX ${model} op één fase. Let op: de ESS werkt enkel op de aangesloten fase; zware lasten op de andere fasen worden niet ondersteund.`
+          : `Mono: MultiPlus-II GX ${model} volstaat.`) +
+        ` Continue vermogen ${advise5 ? "4000 W (piek 9000 W), laadstroom 70 A" : "2400 W (piek 5500 W), laadstroom 35 A"}.` +
+        (d.goals.ev ? " Let op: een AC-lader (7,4 kW) kan de transit-schakelaar overbelasten; overweeg load management." : ""),
+    });
+    const target = batCount();
+    if (totKwh > 0) {
+      t.push({ h: "Batterij", b: `Jaarverbruik ${fmt(totKwh)} kWh ≈ ${fmt(daily)} kWh/dag. Richtwaarde: ${target}× Pylontech US5000 (${fmt(target * KC)} kWh bruikbaar) voor ~80% dagelijkse buffer. Min. 2 modules per omvormer (${d.phase === "3fase" && d.inv3 === "3" ? "dus 6 bij 3 omvormers" : "dus 2 bij 1 omvormer"}). Max 16 modules parallel, 10 jaar garantie, >6000 cycli.` });
+    }
+    const charge = advise5 ? 70 : 35;
+    t.push({ h: "Laadstroom", b: `Max laadstroom ${charge} A per omvormer. Pylontech US5000 aanbevolen 80 A; bij 3kVA beperkt de omvormer de laadsnelheid, bij 5kVA is 70 A dicht bij de batterijlimiet. Eén module kan 100 A continu aan, meerdere modules delen de stroom.` });
+    t.push({ h: "Energiemeter", b: three || (d.phase === "3fase" && d.inv3 === "1")
+      ? "Externe 3-fase energiemeter verplicht: de ESS meet alle drie de fasen en stuurt op het totaalverbruik. Injectie en back-up blijven beperkt tot de fase waarop de omvormer is aangesloten (bij 1 omvormer)."
+      : "Meting via de interne energiemeter van de MultiPlus-II GX; geen externe energiemeter nodig." });
+    if (three) t.push({ h: "3-fase installatie", b: "Bij 3-fase: alle drie de eenheden zelfde type en vermogen, via VE.Bus configuren als driefasensysteem. GX apparaat (Cerbo GX) nodig voor ESS-modus." });
+    if (d.pv === "nieuw") t.push({ h: "PV met MPPT", b: "Victron SmartSolar MPPT 250/85 (ref. MPPT-250/85) wordt opgenomen in de materiaallijst; controleer het kenmerk van het paneel tegen de max. 250 V PV-ingang." });
+    if (d.pv === "bestaand") t.push({ h: "Bestaande PV", b: "Bestaande omvormer (bv. SolarEdge) kan via Modbus TCP/SunSpec gekoppeld worden aan het GX apparaat, zodat de PV in het Victron-systeem zichtbaar wordt." });
+    if (d.netwerk.tellerEthernet) t.push({ h: "Digitale teller", b: `Overbrug ${d.meterDist || "??"} m naar de teller met Ethernet; zonder ethernet gebruik een RS485-naar-Ethernet gateway.` });
+    return t;
+  }, [d]);
+
+  // Totalen incl. 6% btw (recupel/Bebat en installatie valorisatie achteraf)
+  const totEx = d.materials.reduce((a, m) => a + num(m.p) * (parseInt(m.q) || 1), 0);
+  const btw = totEx * 0.06;
+
+  const summary = useMemo(() => {
+    const goals = Object.entries(d.goals).filter(([, v]) => v).map(([k]) =>
+      ({ basis: "Basisverbruik", ev: "EV", wp: "Warmtepomp", fornuis: "Fornuis", andere: "Andere" }[k])).join(", ");
+    return [
+      "NETZEKER ESS CONFIGURATIE",
+      "",
+      "KLANT",
+      `Type: ${d.custType}`,
+      `Naam: ${[d.firstName, d.lastName].filter(Boolean).join(" ") || "-"}`, `Adres: ${[d.street, [d.postcode, d.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "-"}`, `E-mail: ${d.email}`, `Telefoon: ${d.phone || "-"}`,
+      `BTW-nr: ${d.vat || "-"}`,
+      "",
+      "INSTALLATIE",
+      `Aansluiting: ${d.phase === "mono" ? "Mono" : `3-fase 3P+N (${d.inv3} omvormer${d.inv3 === "3" ? "s" : ""})`}`,
+      `Doel: ${goals}`,
+      `Jaarverbruik: ${goalKeys.filter((k) => d.goals[k] && num(d.kwh[k]) > 0).map((k) => `${fmt(num(d.kwh[k]))} (${({ basis: "basis", ev: "EV", wp: "warmtepomp", fornuis: "fornuis", andere: "andere" })[k]})`).join(" + ")} = ${totKwh} kWh`,
+      `Jaarinjectie: ${d.injection || "-"} kWh`,
+      `Netwerk: ${[d.netwerk.ethernet && "Ethernet", d.netwerk.wifi && "Wifi"].filter(Boolean).join(", ") || "-"}`,
+      `Energiemeter met Ethernet: ${d.netwerk.tellerEthernet ? "ja" : "nee"}, afstand ${d.meterDist || "-"} m`,
+      `Opties: ${[d.opts.backup && "Backup", d.opts.batterijkast && "Batterijkast", d.opts.zekeringkast && "Extra zekeringkast", d.opts.andere && `Andere (${d.opts.andereTekst || "-"})`].filter(Boolean).join(", ") || "-"}`,
+      `Opmerkingen: ${d.notes || "-"}`,
+      "",
+      "ZONNEPANELEN",
+      d.pv === "geen" ? "Geen PV" : d.pv === "bestaand" ? `Bestaande PV: ${d.pvAantal || "?"} panelen` : `Nieuwe PV met MPPT: ${d.pvAantal || "?"} panelen × ${d.pvWp || "?"} Wp (Voc ${d.pvVoc || "?"} V)`,
+      "",
+      "ADVIES",
+      tips.map((t) => `• ${t.h}: ${t.b}`).join("\n"),
+      "",
+      "MATERIAALLIJST",
+      ...d.materials.map((m) => `${m.r || ""};${m.c};${m.q};${m.p}`),
+      `Totaal (excl. btw): EUR ${fmt(totEx)}`,
+      ...(d.custType !== "onderneming" ? [
+        `BTW 6%: EUR ${fmt(btw)}`,
+        `Totaal (incl. btw): EUR ${fmt(totEx + btw)}`,
+      ] : []),
+      "",
+      `Vrije advies/motivering: ${d.advies || "-"}`,
+    ].join("\n");
+  }, [d, tips]);
+
+  const copy = (txt, label) => {
+    try {
+      navigator.clipboard.writeText(txt)
+        .then(() => { setCopied(label); setTimeout(() => setCopied(""), 2000); })
+        .catch(() => setCopied("Kopieer handmatig (selecteer de tekst hieronder)"));
+    } catch { setCopied("Kopieer handmatig (selecteer de tekst hieronder)"); }
+  };
+
+  const inp = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none";
+  const inpRow = "rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none";
+  const lbl = "block text-xs font-semibold text-slate-600 mb-1";
+
+  return (
+    <div className="max-w-3xl mx-auto p-4 space-y-6 font-sans">
+      <header className="flex items-center justify-between border-b pb-3">
+        <div>
+          <h1 className="text-xl font-bold text-slate-800">NetZeker ESS Configurator</h1>
+          <p className="text-xs text-slate-500">Victron MultiPlus-II GX + Pylontech US5000 · voor klantbezoek en offerte in Billit</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-1 rounded">auto-bewaard lokaal</span>
+          <button
+            onClick={() => {
+              if (!confirmReset) { setConfirmReset(true); setTimeout(() => setConfirmReset(false), 4000); return; }
+              setConfirmReset(false);
+              setDriveMsg(""); setDriveCmd(""); setOfferMsg(""); setOfferCmd("");
+              const n = { ...initial, goals: { ...initial.goals }, kwh: { ...initial.kwh }, netwerk: { ...initial.netwerk }, opts: { ...initial.opts }, materials: initial.materials.map((m) => ({ ...m })) };
+              trySave(n); setD(n);
+            }}
+            className={confirmReset
+              ? "text-xs px-2 py-1 rounded border border-red-300 bg-red-50 text-red-600 hover:bg-red-100"
+              : "text-xs px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100"}>
+            {confirmReset ? "Zeker wissen?" : "Nieuwe klant"}
+          </button>
+        </div>
+      </header>
+
+      {/* KLANT */}
+      <section className="rounded-lg border bg-white p-4 shadow-sm space-y-3">
+        <h2 className="font-semibold text-slate-700 text-sm uppercase tracking-wide">1 · Klant</h2>
+        <div className="flex gap-2">
+          {["particulier", "onderneming"].map((t) => (
+            <button key={t} onClick={() => set("custType", t)}
+              className={`px-3 py-1.5 rounded-md text-sm capitalize border ${d.custType === t ? "bg-blue-600 text-white border-blue-600" : "bg-white border-slate-300"}`}>{t}</button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className={lbl}>Voornaam</label><input className={inp} value={d.firstName} onChange={(e) => set("firstName", e.target.value)} /></div>
+          <div><label className={lbl}>Achternaam</label><input className={inp} value={d.lastName} onChange={(e) => set("lastName", e.target.value)} /></div>
+          <div><label className={lbl}>Straat + nummer</label><input className={inp} value={d.street} onChange={(e) => set("street", e.target.value)} /></div>
+          <div className="grid grid-cols-[1fr_2fr] gap-3">
+            <div><label className={lbl}>Postcode</label><input className={inp} value={d.postcode} onChange={(e) => set("postcode", e.target.value)} /></div>
+            <div><label className={lbl}>Gemeente</label><input className={inp} value={d.city} onChange={(e) => set("city", e.target.value)} /></div>
+          </div>
+          <div><label className={lbl}>E-mail</label><input className={inp} value={d.email} onChange={(e) => set("email", e.target.value)} /></div>
+          <div><label className={lbl}>Telefoon</label><input className={inp} value={d.phone} onChange={(e) => set("phone", e.target.value)} /></div>
+          <div>
+            <label className={lbl}>BTW-nummer {d.custType === "particulier" && <span className="font-normal text-slate-400">(enkel onderneming)</span>}</label>
+            <input className={inp + (d.custType === "particulier" ? " bg-slate-100 text-slate-400" : "")} value={d.vat}
+              disabled={d.custType === "particulier"}
+              onChange={(e) => set("vat", e.target.value)} />
+          </div>
+        </div>
+        <div className="pt-2 border-t border-slate-100">
+          <button
+            onClick={() => {
+              const fn = d.firstName.trim(), ln = d.lastName.trim();
+              if (!fn || !ln) { setDriveMsg("Vul eerst voornaam en achternaam in."); return; }
+              const naam = `ESS - ${fn}-${ln}`;
+              const adres = [d.street.trim(), [d.postcode.trim(), d.city.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+              const regels = [
+                `maak klantenmap ${fn} ${ln}`,
+                `Type: ${d.custType}`,
+                adres ? `Adres: ${adres}` : "",
+                d.email.trim() ? `E-mail: ${d.email.trim()}` : "",
+                d.phone.trim() ? `Telefoon: ${d.phone.trim()}` : "",
+                d.custType === "onderneming" && d.vat.trim() ? `BTW: ${d.vat.trim()}` : "",
+              ].filter(Boolean);
+              const cmd = regels.join("\n");
+              try {
+                navigator.clipboard.writeText(cmd)
+                  .then(() => { setDriveCmd(""); setDriveMsg(`Mapnaam "${naam}": opdracht met klantgegevens gekopieerd. Plak ze in de chat (geef er de Billit-sandbox-sleutel bij) om de Drive-map én de Billit-klant aan te maken.`); })
+                  .catch(() => { setDriveCmd(cmd); setDriveMsg("Kopieer automatisch mislukt: selecteer en kopieer de opdracht hieronder zelf."); });
+              } catch { setDriveCmd(cmd); setDriveMsg("Kopieer automatisch mislukt: selecteer en kopieer de opdracht hieronder zelf."); }
+            }}
+            className="px-3 py-2 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">
+            📁 Drive-map + Billit-klant voorbereiden (ESS - Voornaam-Achternaam)
+          </button>
+          {driveMsg && <p className="text-xs text-slate-500 mt-1">{driveMsg}</p>}
+          {driveCmd && <pre className="mt-1 p-2 bg-slate-100 rounded text-xs text-slate-700 whitespace-pre-wrap select-all">{driveCmd}</pre>}
+        </div>
+      </section>
+
+      {/* INSTALLATIE */}
+      <section className="rounded-lg border bg-white p-4 shadow-sm space-y-3">
+        <h2 className="font-semibold text-slate-700 text-sm uppercase tracking-wide">2 · Installatie</h2>
+        <div className="flex gap-2">
+          {[["mono", "Mono"], ["3fase", "3-fase 3P+N"]].map(([v, l]) => (
+            <button key={v} onClick={() => set("phase", v)}
+              className={`px-3 py-1.5 rounded-md text-sm border ${d.phase === v ? "bg-blue-600 text-white border-blue-600" : "bg-white border-slate-300"}`}>{l}</button>
+          ))}
+        </div>
+        {d.phase === "3fase" && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-600">Aantal omvormers:</span>
+            {[["1", "1 omvormer"], ["3", "3 omvormers (aanbevolen)"]].map(([v, l]) => (
+              <button key={v} onClick={() => set("inv3", v)}
+                className={`px-3 py-1.5 rounded-md text-sm border ${d.inv3 === v ? "bg-blue-600 text-white border-blue-600" : "bg-white border-slate-300"}`}>{l}</button>
+            ))}
+          </div>
+        )}
+        <p className="text-xs font-semibold text-slate-600">Doel van de installatie (kWh/jaar)</p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {[["basis", "Basisverbruik"], ["ev", "EV (2000 kWh/10.000 km)"], ["wp", "Warmtepomp"], ["fornuis", "Fornuis"], ["andere", "Andere"]].map(([k, l]) => (
+            <div key={k} className={`flex items-center gap-2 rounded-md border px-2 py-1.5 ${d.goals[k] ? "border-blue-500 bg-blue-50" : "border-slate-200"}`}>
+              <input type="checkbox" checked={d.goals[k]} onChange={(e) => { setSub("goals", k, e.target.checked); if (e.target.checked && !d.kwh[k]) setSub("kwh", k, ""); }}
+                className="h-4 w-4 accent-blue-600" />
+              <span className="text-sm flex-1">{l}</span>
+              <input className="w-24 rounded border border-slate-300 px-2 py-1 text-sm" placeholder="kWh" value={d.kwh[k]}
+                onChange={(e) => { setSub("kwh", k, e.target.value); if (!d.goals[k] && e.target.value) setSub("goals", k, true); }} />
+            </div>
+          ))}
+        </div>
+        <div className="text-sm font-semibold text-slate-700 pt-1">
+          Totaal jaarverbruik:{" "}
+          {[["basis", "basis"], ["ev", "EV"], ["wp", "warmtepomp"], ["fornuis", "fornuis"], ["andere", "andere"]]
+            .filter(([k]) => d.goals[k] && num(d.kwh[k]) > 0)
+            .map(([k, l]) => `${Number(num(d.kwh[k])).toLocaleString("nl-BE")} (${l})`)
+            .join(" + ")}
+          {" = "}
+          {fmt(totKwh)} kWh/jaar
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className={lbl}>Jaarinjectie (kWh, optioneel)</label><input className={inp} value={d.injection} onChange={(e) => set("injection", e.target.value)} /></div>
+          <div><label className={lbl}>Afstand installatie-teller (m)</label><input className={inp} value={d.meterDist} onChange={(e) => set("meterDist", e.target.value)} /></div>
+        </div>
+        <div className="flex flex-wrap gap-4 text-sm">
+          {[["ethernet", "Ethernet aanwezig"], ["wifi", "Wifi aanwezig"], ["tellerEthernet", "Energiemeter met Ethernet nodig"]].map(([k, l]) => (
+            <label key={k} className="flex items-center gap-1.5">
+              <input type="checkbox" checked={d.netwerk[k]} onChange={(e) => setSub("netwerk", k, e.target.checked)} className="h-4 w-4 accent-blue-600" />{l}
+            </label>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={d.opts.backup} onChange={(e) => setSub("opts", "backup", e.target.checked)} className="h-4 w-4 accent-blue-600" />Backup
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={d.opts.batterijkast} onChange={(e) => setSub("opts", "batterijkast", e.target.checked)} className="h-4 w-4 accent-blue-600" />Batterijkast
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={d.opts.zekeringkast} onChange={(e) => setSub("opts", "zekeringkast", e.target.checked)} className="h-4 w-4 accent-blue-600" />Extra zekeringkast
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={d.opts.andere} onChange={(e) => setSub("opts", "andere", e.target.checked)} className="h-4 w-4 accent-blue-600" />Andere
+            <input className="w-48 rounded border border-slate-300 px-2 py-1 text-sm" placeholder="omschrijving"
+              value={d.opts.andereTekst} onChange={(e) => { setSub("opts", "andereTekst", e.target.value); if (e.target.value && !d.opts.andere) setSub("opts", "andere", true); }} />
+          </label>
+        </div>
+        <div><label className={lbl}>Opmerkingen</label><textarea className={inp + " min-h-16"} value={d.notes} onChange={(e) => set("notes", e.target.value)} /></div>
+      </section>
+
+      {/* PV */}
+      <section className="rounded-lg border bg-white p-4 shadow-sm space-y-3">
+        <h2 className="font-semibold text-slate-700 text-sm uppercase tracking-wide">3 · Zonnepanelen</h2>
+        <div className="flex gap-2">
+          {[["geen", "Geen"], ["bestaand", "Bestaande PV"], ["nieuw", "Nieuw met MPPT"]].map(([v, l]) => (
+            <button key={v} onClick={() => set("pv", v)}
+              className={`px-3 py-1.5 rounded-md text-sm border ${d.pv === v ? "bg-blue-600 text-white border-blue-600" : "bg-white border-slate-300"}`}>{l}</button>
+          ))}
+        </div>
+        {d.pv !== "geen" && (
+          <div className="grid grid-cols-3 gap-3">
+            <div><label className={lbl}>Aantal panelen</label><input className={inp} value={d.pvAantal} onChange={(e) => set("pvAantal", e.target.value)} /></div>
+            <div><label className={lbl}>Wp per paneel</label><input className={inp} value={d.pvWp} onChange={(e) => set("pvWp", e.target.value)} /></div>
+            <div><label className={lbl}>Kenmerk paneel</label><input className={inp} value={d.pvVoc} onChange={(e) => set("pvVoc", e.target.value)} /></div>
+          </div>
+        )}
+        {d.pv !== "geen" && (
+          <div className="text-sm text-slate-600">Totaal vermogen: {d.pvAantal || "…"} × {d.pvWp || "…"} Wp = <span className="font-semibold text-slate-800">{num(d.pvAantal) > 0 && num(d.pvWp) > 0 ? `${fmt((num(d.pvAantal) * num(d.pvWp)) / 1000)} kWp` : "…"}</span></div>
+        )}
+      </section>
+
+      {/* TIPS */}
+      <section className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-2">
+        <h2 className="font-semibold text-amber-800 text-sm uppercase tracking-wide">4 · Hulp bij keuze (automatisch)</h2>
+        {tips.map((t, i) => (
+          <div key={i} className="text-sm">
+            <span className="font-semibold text-amber-900">{t.h}:</span> <span className="text-amber-900/90">{t.b}</span>
+          </div>
+        ))}
+      </section>
+
+      {/* MATERIAAL */}
+      <section className="rounded-lg border bg-white p-4 shadow-sm space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold text-slate-700 text-sm uppercase tracking-wide">5 · Materiaallijst</h2>
+          <div className="flex gap-2">
+            {[["GX3", "1× GX 3000"], ["GX5", "1× GX 5000"], ["3f3", "3-fase set"], ["bat", "+ US5000"], ["rak", "+ rack"]].map(([k, l]) => (
+              <button key={k} onClick={() => setD((s) => {
+                const m = [...s.materials];
+                if (k === "GX3") m.push(mk("Omv-3kVA"));
+                if (k === "GX5") m.push(mk("Omv-5kVA"));
+                if (k === "3f3") m.push(mk(s.goals.ev || s.goals.wp ? "Omv-15kVA" : "Omv-9kVA"));
+                if (k === "bat") { m.push(mk("Batt-5kWh")); m.push(mk("Bebat")); }
+                if (k === "rak") m.push(mk("Rack-4B"));
+                const n = { ...s, materials: m }; trySave(n); return n;
+              })} className="text-xs px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100">{l}</button>
+            ))}
+          </div>
+        </div>
+        <button onClick={() => { const n = { ...d, materials: buildMaterials() }; trySave(n); setD(n); }}
+          className="w-full px-3 py-2 rounded-md bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700">
+          ⚙ Genereer materiaallijst automatisch (op basis van ingevulde gegevens)
+        </button>
+        <div className="space-y-2">
+          {d.materials.map((m, i) => (
+            <div key={i} className="flex gap-2 items-center">
+              <input className={inpRow + " w-28 shrink-0"} placeholder="ref." value={m.r || ""}
+                onChange={(e) => setD((s) => { const mm = [...s.materials]; mm[i] = { ...mm[i], r: e.target.value }; const n = { ...s, materials: mm }; trySave(n); return n; })} />
+              <input className={inpRow + " flex-1 min-w-0"} value={m.c}
+                onChange={(e) => setD((s) => { const mm = [...s.materials]; mm[i] = { ...mm[i], c: e.target.value }; const n = { ...s, materials: mm }; trySave(n); return n; })} />
+              <input className={inpRow + " w-16"} type="number" min="1" value={m.q}
+                onChange={(e) => setD((s) => { const mm = [...s.materials]; mm[i] = { ...mm[i], q: e.target.value }; const n = { ...s, materials: mm }; trySave(n); return n; })} />
+              <input className={inpRow + " w-28"} placeholder="€" value={m.p === "" ? "" : fmt(num(m.p))}
+                onChange={(e) => setD((s) => { const mm = [...s.materials]; mm[i] = { ...mm[i], p: e.target.value }; const n = { ...s, materials: mm }; trySave(n); return n; })} />
+              <button onClick={() => setD((s) => { const mm = s.materials.filter((_, j) => j !== i); const n = { ...s, materials: mm }; trySave(n); return n; })}
+                className="text-slate-400 hover:text-red-500 px-1">✕</button>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center justify-between">
+          <button onClick={() => setD((s) => { const n = { ...s, materials: [...s.materials, { r: "", c: "", q: 1, p: "" }] }; trySave(n); return n; })}
+            className="text-sm text-blue-600 hover:underline">+ rij toevoegen</button>
+          <div className="text-right text-sm">
+            <div className="font-semibold">Totaal (excl. btw): € {fmt(totEx)}</div>
+            {d.custType !== "onderneming" && (
+              <>
+                <div className="text-slate-500">BTW 6%: € {fmt(btw)}</div>
+                <div className="font-semibold text-slate-800">Totaal (incl. btw): € {fmt(totEx + btw)}</div>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="pt-2 border-t border-slate-100">
+          <button
+            onClick={() => {
+              const fn = d.firstName.trim(), ln = d.lastName.trim();
+              if (!fn || !ln) { setOfferMsg("Vul eerst voornaam en achternaam in."); setOfferCmd(""); return; }
+              const adres = [d.street.trim(), [d.postcode.trim(), d.city.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+              const rows = d.materials.filter((m) => (m.r || "").trim() || (m.c || "").trim());
+              if (!rows.length) { setOfferMsg("De materiaallijst is leeg."); setOfferCmd(""); return; }
+              const materiaal = rows.map((m) => `- ${(m.r || "").trim() || "-"} | ${m.q || 1} | ${m.p || ""}`).join("\n");
+              const cmd = [
+                `maak offerte ${fn} ${ln}`,
+                `Type: ${d.custType}`,
+                adres ? `Adres: ${adres}` : "",
+                d.email.trim() ? `E-mail: ${d.email.trim()}` : "",
+                d.phone.trim() ? `Telefoon: ${d.phone.trim()}` : "",
+                d.custType === "onderneming" && d.vat.trim() ? `BTW: ${d.vat.trim()}` : "",
+                "Materiaal:",
+                materiaal,
+              ].filter(Boolean).join("\n");
+              try {
+                navigator.clipboard.writeText(cmd)
+                  .then(() => { setOfferCmd(""); setOfferMsg("Opdracht gekopieerd. Plak ze in de chat (met Billit-sandbox-sleutel): eerst sheetcontrole (sheet = bron), daarna de conceptofferte in Billit."); })
+                  .catch(() => { setOfferCmd(cmd); setOfferMsg("Kopieer automatisch mislukt: selecteer en kopieer de opdracht hieronder zelf."); });
+              } catch { setOfferCmd(cmd); setOfferMsg("Kopieer automatisch mislukt: selecteer en kopieer de opdracht hieronder zelf."); }
+            }}
+            className="px-3 py-2 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">
+            📋 Offerte klaarzetten in Billit (eerst controle: sheet = bron)
+          </button>
+          {offerMsg && <p className="text-xs text-slate-500 mt-1">{offerMsg}</p>}
+          {offerCmd && <pre className="mt-1 p-2 bg-slate-100 rounded text-xs text-slate-700 whitespace-pre-wrap select-all">{offerCmd}</pre>}
+        </div>
+        <div>
+          <label className={lbl}>Advies en motivering</label>
+          <textarea className={inp + " min-h-20"} value={d.advies} onChange={(e) => set("advies", e.target.value)} />
+        </div>
+      </section>
+
+      {/* EXPORT */}
+      <section className="rounded-lg border bg-white p-4 shadow-sm space-y-3">
+        <h2 className="font-semibold text-slate-700 text-sm uppercase tracking-wide">6 · Export naar offerte (Billit)</h2>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => copy(summary, "Samenvatting gekopieerd")}
+            className="px-3 py-1.5 rounded-md bg-blue-600 text-white text-sm hover:bg-blue-700">Kopieer samenvatting</button>
+          <button onClick={() => copy(d.materials.map((m) => `${m.r || ""};${m.c};${m.q};${m.p}`).join("\n"), "CSV gekopieerd")}
+            className="px-3 py-1.5 rounded-md bg-slate-700 text-white text-sm hover:bg-slate-800">Kopieer materiaallijst (CSV)</button>
+          <button onClick={() => { const ok = confirm("Alle velden wissen?"); if (ok) { setD(initial); trySave(initial); } }}
+            className="px-3 py-1.5 rounded-md border border-slate-300 text-sm text-slate-600 hover:bg-slate-50">Nieuw dossier</button>
+        </div>
+        {copied && <p className="text-sm text-emerald-600 font-semibold">{copied}</p>}
+        <textarea readOnly value={summary} className={inp + " min-h-40 font-mono text-xs bg-slate-50"} />
+      </section>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
