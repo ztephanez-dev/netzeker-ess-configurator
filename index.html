@@ -86,6 +86,109 @@ function App() {
   const [offerCmd, setOfferCmd] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
 
+  // ---- Billit rechtstreeks vanuit de browser (sleutel uit Proton Pass) ----
+  const [b, setB] = useState(() => {
+    let opgeslagen = {}; try { opgeslagen = JSON.parse(localStorage.getItem("nz-ess-billit")) || {}; } catch {}
+    const basis = { key: "", partyId: opgeslagen.partyId || "10545511", remember: true, open: false, customerId: "" };
+    return opgeslagen.key ? { ...basis, key: opgeslagen.key, remember: opgeslagen.remember !== false } : basis;
+  });
+  const saveB = (nb) => setB((s) => {
+    const n = { ...s, ...nb };
+    try {
+      if (n.remember && n.key) localStorage.setItem("nz-ess-billit", JSON.stringify({ key: n.key, partyId: n.partyId, remember: n.remember }));
+      else localStorage.removeItem("nz-ess-billit");
+    } catch {}
+    return n;
+  });
+  const billitCall = async (method, path, body) => {
+    const res = await fetch("https://api.billit.be" + path, {
+      method,
+      headers: { "Content-Type": "application/json", "PartyID": String(b.partyId || ""), "ApiKey": String(b.key || "") },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const txt = await res.text();
+    let j = null; try { j = JSON.parse(txt); } catch {}
+    return { ok: res.ok, status: res.status, j, txt: txt || "" };
+  };
+  const [bMsg, setBMsg] = useState(""); const [bOk, setBOk] = useState(false);
+  const [bkMsg, setBkMsg] = useState(""); const [bkOk, setBkOk] = useState(false);
+  const [boMsg, setBoMsg] = useState(""); const [boOk, setBoOk] = useState(false);
+  const testConn = async () => {
+    if (!b.key || !b.partyId) { setBOk(false); setBMsg("Vul eerst de API-sleutel en PartyID in."); return; }
+    setBOk(false); setBMsg("Verbinding testen…");
+    try {
+      const r = await billitCall("GET", "/v1/parties");
+      if (r.ok) { setBOk(true); setBMsg("Verbinding OK: api.billit.be bereikbaar en de sleutel is geldig."); }
+      else if (r.status === 401 || r.status === 403) setBMsg("Server bereikbaar, maar sleutel of PartyID geweigerd (status " + r.status + ").");
+      else setBMsg("Antwoord met status " + r.status + ": " + r.txt.slice(0, 200));
+    } catch (e) { setBMsg("Geblokkeerd: de browser mag api.billit.be niet rechtstreeks aanroepen (CORS) of er is geen internet. (" + String(e) + ")"); }
+  };
+  const vindKlant = async (naam) => {
+    const r = await billitCall("GET", "/v1/parties");
+    if (!r.ok) return { err: "Billit niet bereikbaar (status " + r.status + ")." };
+    const lijst = (r.j && (r.j.Items || (r.j.Result && r.j.Result.Items) || r.j)) || [];
+    const hit = (Array.isArray(lijst) ? lijst : []).find((p) => String(p.Name || "").toLowerCase() === naam.toLowerCase());
+    return hit ? { id: hit.PartyID } : {};
+  };
+  const maakKlant = async () => {
+    if (!b.key) { setBkOk(false); setBkMsg("Vul eerst de API-sleutel in bij ⚙ Billit-verbinding."); return; }
+    const fn = d.firstName.trim(), ln = d.lastName.trim();
+    if (!fn || !ln) { setBkOk(false); setBkMsg("Vul voornaam en achternaam in."); return; }
+    const naam = (fn + " " + ln).trim();
+    setBkOk(false); setBkMsg("Klant zoeken/aanmaken in Billit…");
+    try {
+      const bestaat = await vindKlant(naam);
+      if (bestaat.err) { setBkMsg(bestaat.err); return; }
+      if (bestaat.id) { saveB({ customerId: String(bestaat.id) }); setBkOk(true); setBkMsg("Staat al in Billit: PartyID " + bestaat.id + "."); return; }
+      const sm = d.street.trim().match(/^(.*?)\s+(\d+\S*)$/);
+      const body = {
+        PartyType: "Customer", Name: naam, ContactFirstName: fn, ContactLastName: ln,
+        Street: sm ? sm[1] : d.street.trim(), StreetNumber: sm ? sm[2] : "",
+        Zipcode: d.postcode.trim(), City: d.city.trim(), CountryCode: "BE",
+        Email: d.email.trim(), Phone: d.phone.trim(),
+      };
+      if (d.custType === "onderneming" && d.vat.trim()) {
+        body.VATNumber = d.vat.trim().toUpperCase().startsWith("BE") ? d.vat.trim().toUpperCase() : "BE" + d.vat.trim();
+        body.VATLiable = true;
+      } else body.VATLiable = false;
+      const r = await billitCall("POST", "/v1/party", body);
+      if (r.ok) {
+        let id = r.txt.trim();
+        if (id && !/^\d+$/.test(id)) { try { const rj = r.j && r.j.Result !== undefined ? r.j.Result : r.j; id = typeof rj === "object" ? JSON.stringify(rj).slice(0, 80) : String(rj); } catch { } }
+        saveB({ customerId: /^\d+$/.test(id) ? id : "" });
+        setBkOk(true); setBkMsg("Klant aangemaakt in Billit: PartyID " + (id || "OK") + ".");
+      } else setBkMsg("Mislukt (status " + r.status + "): " + r.txt.slice(0, 300));
+    } catch (e) { setBkMsg("Netwerkfout: " + String(e)); }
+  };
+  const maakOfferte = async () => {
+    if (!b.key) { setBoOk(false); setBoMsg("Vul eerst de API-sleutel in bij ⚙ Billit-verbinding."); return; }
+    const rows = d.materials.filter((m) => (m.r || "").trim() || (m.c || "").trim());
+    if (!rows.length) { setBoOk(false); setBoMsg("De materiaallijst is leeg."); return; }
+    const naam = (d.firstName.trim() + " " + d.lastName.trim()).trim();
+    setBoOk(false); setBoMsg("Offerte voorbereiden…");
+    try {
+      let custId = b.customerId;
+      if (!custId) {
+        if (!naam) { setBoMsg("Vul de klantnaam in of maak eerst de klant aan (knop in sectie 1)."); return; }
+        const bestaat = await vindKlant(naam);
+        if (bestaat.err) { setBoMsg(bestaat.err); return; }
+        if (!bestaat.id) { setBoMsg("Klant staat nog niet in Billit: maak eerst de klant aan (knop in sectie 1)."); return; }
+        custId = String(bestaat.id);
+      }
+      const lines = rows.map((m) => ({ Description: (m.c || m.r || "").trim(), Quantity: num(m.q) || 1, UnitPriceExcl: num(m.p), VATPercentage: 6 }));
+      const iso = (dt) => dt.toISOString().slice(0, 10);
+      const r = await billitCall("POST", "/v1/orders", {
+        OrderType: "Offer", OrderDirection: "Income",
+        OrderDate: iso(new Date()), ExpiryDate: iso(new Date(Date.now() + 30 * 86400000)),
+        CustomerID: Number(custId), OrderLines: lines,
+      });
+      if (r.ok) {
+        const id = r.txt.trim();
+        setBoOk(true); setBoMsg("Conceptofferte aangemaakt in Billit: " + (/^\d+$/.test(id) ? "OrderID " + id : "OK") + " (niet verzonden).");
+      } else setBoMsg("Mislukt (status " + r.status + "): " + r.txt.slice(0, 300));
+    } catch (e) { setBoMsg("Netwerkfout: " + String(e)); }
+  };
+
   // Belgische notatie: punt/komma als duizendscheiding ("4.000" of "4,000" = 4000), komma als decimaalteken ("4,5" = 4.5)
   const num = (v) => {
     let s = String(v ?? "").trim().replace(/\s/g, "");
@@ -256,6 +359,28 @@ function App() {
         </div>
       </header>
 
+      {/* BILLIT-DIRECT */}
+      <section className="rounded-lg border bg-white p-4 shadow-sm space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold text-slate-700 text-sm uppercase tracking-wide">⚙ Billit-verbinding {!b.key && <span className="text-amber-600 normal-case">(sleutel ontbreekt)</span>}</h2>
+          <button onClick={() => setB((s) => ({ ...s, open: !s.open }))} className="text-xs px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100">{b.open ? "Sluiten" : "Openen"}</button>
+        </div>
+        {b.open && (
+          <div className="space-y-2">
+            <p className="text-xs text-slate-500">Klik in het sleutelveld en vul in met de Proton Pass-extensie (bewaar daar een item met deze site als URL), of plak handmatig. De sleutel blijft in je browser en gaat uitsluitend naar api.billit.be.</p>
+            <div className="flex gap-2 items-center">
+              <input className={inpRow + " flex-1 min-w-0"} type="password" placeholder="Billit API-sleutel" value={b.key} onChange={(e) => saveB({ key: e.target.value })} />
+              <input className={inpRow + " w-32 shrink-0"} placeholder="PartyID" value={b.partyId} onChange={(e) => saveB({ partyId: e.target.value })} />
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-600">
+              <input type="checkbox" checked={b.remember} onChange={(e) => saveB({ remember: e.target.checked })} /> sleutel bewaren in deze browser (anders enkel tijdens deze sessie)
+            </label>
+            <button onClick={testConn} className="px-3 py-1.5 rounded-md bg-slate-700 text-white text-xs font-medium hover:bg-slate-800">Test verbinding</button>
+            {bMsg && <p className={"text-xs " + (bOk ? "text-emerald-600" : "text-red-600")}>{bMsg}</p>}
+          </div>
+        )}
+      </section>
+
       {/* KLANT */}
       <section className="rounded-lg border bg-white p-4 shadow-sm space-y-3">
         <h2 className="font-semibold text-slate-700 text-sm uppercase tracking-wide">1 · Klant</h2>
@@ -309,6 +434,12 @@ function App() {
           </button>
           {driveMsg && <p className="text-xs text-slate-500 mt-1">{driveMsg}</p>}
           {driveCmd && <pre className="mt-1 p-2 bg-slate-100 rounded text-xs text-slate-700 whitespace-pre-wrap select-all">{driveCmd}</pre>}
+          <div className="pt-2 border-t border-slate-100">
+            <button onClick={maakKlant} className="px-3 py-2 rounded-md bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700">
+              ⚡ Klant rechtstreeks in Billit aanmaken
+            </button>
+            {bkMsg && <p className={"text-xs mt-1 " + (bkOk ? "text-emerald-600" : "text-red-600")}>{bkMsg}</p>}
+          </div>
         </div>
       </section>
 
@@ -493,6 +624,12 @@ function App() {
           </button>
           {offerMsg && <p className="text-xs text-slate-500 mt-1">{offerMsg}</p>}
           {offerCmd && <pre className="mt-1 p-2 bg-slate-100 rounded text-xs text-slate-700 whitespace-pre-wrap select-all">{offerCmd}</pre>}
+          <div className="pt-2 border-t border-slate-100">
+            <button onClick={maakOfferte} className="px-3 py-2 rounded-md bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700">
+              ⚡ Offerte rechtstreeks in Billit klaarzetten (concept)
+            </button>
+            {boMsg && <p className={"text-xs mt-1 " + (boOk ? "text-emerald-600" : "text-red-600")}>{boMsg}</p>}
+          </div>
         </div>
         <div>
           <label className={lbl}>Advies en motivering</label>
