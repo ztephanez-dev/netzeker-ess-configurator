@@ -81,11 +81,8 @@ function App() {
   const [d, setD] = useState(tryLoad);
   const set = (k, v) => setD((s) => { const n = { ...s, [k]: v }; trySave(n); return n; });
   const setSub = (k, kk, v) => setD((s) => { const n = { ...s, [k]: { ...s[k], [kk]: v } }; trySave(n); return n; });
-  const [copied, setCopied] = useState("");
   const [driveMsg, setDriveMsg] = useState("");
   const [driveCmd, setDriveCmd] = useState("");
-  const [offerMsg, setOfferMsg] = useState("");
-  const [offerCmd, setOfferCmd] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
 
   // ---- Billit rechtstreeks vanuit de browser (sleutel uit Proton Pass) ----
@@ -206,11 +203,14 @@ function App() {
         custId = String(bestaat.id);
       }
       const lines = rows.map((m) => ({ Description: (m.c || m.r || "").trim(), Quantity: num(m.q) || 1, UnitPriceExcl: num(m.p), VATPercentage: 6 }));
+      const adres = [d.street.trim(), [d.postcode.trim(), d.city.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", ");
       const iso = (dt) => dt.toISOString().slice(0, 10);
       const r = await billitCall("POST", "/v1/orders", {
         OrderType: "Offer", OrderDirection: "Income",
         OrderDate: iso(new Date()), ExpiryDate: iso(new Date(Date.now() + 30 * 86400000)),
         CustomerID: Number(custId), OrderLines: lines,
+        Reference: adres, // Uw referentie/PO nummer = adres van de klant
+        OrderTitle: "Levering en installatie energieopslagsysteem (thuisbatterij)", // Onderwerp (betreft)
       });
       if (r.ok) {
         const id = r.txt.trim();
@@ -371,52 +371,6 @@ function App() {
   const totEx = d.materials.reduce((a, m) => a + num(m.p) * (parseInt(m.q) || 1), 0);
   const btw = totEx * 0.06;
 
-  const summary = useMemo(() => {
-    const goals = Object.entries(d.goals).filter(([, v]) => v).map(([k]) =>
-      ({ basis: "Basisverbruik", ev: "EV", wp: "Warmtepomp", fornuis: "Fornuis", andere: "Andere" }[k])).join(", ");
-    return [
-      "NETZEKER ESS CONFIGURATIE",
-      "",
-      "KLANT",
-      `Type: ${d.custType}`,
-      `Naam: ${[d.firstName, d.lastName].filter(Boolean).join(" ") || "-"}`, `Adres: ${[d.street, [d.postcode, d.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "-"}`, `E-mail: ${d.email}`, `Telefoon: ${d.phone || "-"}`,
-      `BTW-nr: ${d.vat || "-"}`,
-      "",
-      "INSTALLATIE",
-      `Aansluiting: ${d.phase === "mono" ? "Mono" : `3-fase 3P+N (${d.inv3} omvormer${d.inv3 === "3" ? "s" : ""})`}`,
-      `Doel: ${goals}`,
-      `Jaarverbruik: ${goalKeys.filter((k) => d.goals[k] && num(d.kwh[k]) > 0).map((k) => `${fmt(num(d.kwh[k]))} (${({ basis: "basis", ev: "EV", wp: "warmtepomp", fornuis: "fornuis", andere: "andere" })[k]})`).join(" + ")} = ${totKwh} kWh`,
-      `Jaarinjectie: ${d.injection || "-"} kWh`,
-      `Netwerk: ${[d.netwerk.ethernet && "Ethernet", d.netwerk.wifi && "Wifi"].filter(Boolean).join(", ") || "-"}`,
-      `Energiemeter met Ethernet: ${d.netwerk.tellerEthernet ? "ja" : "nee"}, afstand ${d.meterDist || "-"} m`,
-      `Opties: ${[d.opts.backup && "Backup", d.opts.batterijkast && "Batterijkast", d.opts.zekeringkast && "Extra zekeringkast", d.opts.andere && `Andere (${d.opts.andereTekst || "-"})`].filter(Boolean).join(", ") || "-"}`,
-      `Opmerkingen: ${d.notes || "-"}`,
-      "",
-      "ZONNEPANELEN",
-      d.pv === "geen" ? "Geen PV" : d.pv === "bestaand" ? `Bestaande PV: ${d.pvAantal || "?"} panelen` : `Nieuwe PV met MPPT: ${d.pvAantal || "?"} panelen × ${d.pvWp || "?"} Wp (Voc ${d.pvVoc || "?"} V)`,
-      "",
-      "ADVIES",
-      tips.map((t) => `• ${t.h}: ${t.b}`).join("\n"),
-      "",
-      "MATERIAALLIJST",
-      ...d.materials.map((m) => `${m.r || ""};${m.c};${m.q};${m.p}`),
-      `Totaal (excl. btw): EUR ${fmt(totEx)}`,
-      ...(d.custType !== "onderneming" ? [
-        `BTW 6%: EUR ${fmt(btw)}`,
-        `Totaal (incl. btw): EUR ${fmt(totEx + btw)}`,
-      ] : []),
-      "",
-      `Vrije advies/motivering: ${d.advies || "-"}`,
-    ].join("\n");
-  }, [d, tips]);
-
-  const copy = (txt, label) => {
-    try {
-      navigator.clipboard.writeText(txt)
-        .then(() => { setCopied(label); setTimeout(() => setCopied(""), 2000); })
-        .catch(() => setCopied("Kopieer handmatig (selecteer de tekst hieronder)"));
-    } catch { setCopied("Kopieer handmatig (selecteer de tekst hieronder)"); }
-  };
 
   const inp = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none";
   const inpRow = "rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none";
@@ -435,7 +389,7 @@ function App() {
             onClick={() => {
               if (!confirmReset) { setConfirmReset(true); setTimeout(() => setConfirmReset(false), 4000); return; }
               setConfirmReset(false);
-              setDriveMsg(""); setDriveCmd(""); setOfferMsg(""); setOfferCmd("");
+              setDriveMsg(""); setDriveCmd("");
               const n = { ...initial, goals: { ...initial.goals }, kwh: { ...initial.kwh }, netwerk: { ...initial.netwerk }, opts: { ...initial.opts }, materials: initial.materials.map((m) => ({ ...m })) };
               trySave(n); setD(n);
             }}
@@ -658,61 +612,15 @@ function App() {
           </div>
         </div>
         <div className="pt-2 border-t border-slate-100">
-          <button
-            onClick={() => {
-              const fn = d.firstName.trim(), ln = d.lastName.trim();
-              if (!fn || !ln) { setOfferMsg("Vul eerst voornaam en achternaam in."); setOfferCmd(""); return; }
-              const adres = [d.street.trim(), [d.postcode.trim(), d.city.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-              const rows = d.materials.filter((m) => (m.r || "").trim() || (m.c || "").trim());
-              if (!rows.length) { setOfferMsg("De materiaallijst is leeg."); setOfferCmd(""); return; }
-              const materiaal = rows.map((m) => `- ${(m.r || "").trim() || "-"} | ${m.q || 1} | ${m.p || ""}`).join("\n");
-              const cmd = [
-                `maak offerte ${fn} ${ln}`,
-                `Type: ${d.custType}`,
-                adres ? `Adres: ${adres}` : "",
-                d.email.trim() ? `E-mail: ${d.email.trim()}` : "",
-                d.phone.trim() ? `Telefoon: ${d.phone.trim()}` : "",
-                d.custType === "onderneming" && d.vat.trim() ? `BTW: ${d.vat.trim()}` : "",
-                "Materiaal:",
-                materiaal,
-              ].filter(Boolean).join("\n");
-              try {
-                navigator.clipboard.writeText(cmd)
-                  .then(() => { setOfferCmd(""); setOfferMsg("Opdracht gekopieerd. Plak ze in de chat (met Billit-sandbox-sleutel): eerst sheetcontrole (sheet = bron), daarna de conceptofferte in Billit."); })
-                  .catch(() => { setOfferCmd(cmd); setOfferMsg("Kopieer automatisch mislukt: selecteer en kopieer de opdracht hieronder zelf."); });
-              } catch { setOfferCmd(cmd); setOfferMsg("Kopieer automatisch mislukt: selecteer en kopieer de opdracht hieronder zelf."); }
-            }}
-            className="px-3 py-2 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">
-            📋 Offerte klaarzetten in Billit (eerst controle: sheet = bron)
+          <button onClick={maakOfferte} className="px-3 py-2 rounded-md bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700">
+            ⚡ Offerte rechtstreeks in Billit klaarzetten (concept)
           </button>
-          {offerMsg && <p className="text-xs text-slate-500 mt-1">{offerMsg}</p>}
-          {offerCmd && <pre className="mt-1 p-2 bg-slate-100 rounded text-xs text-slate-700 whitespace-pre-wrap select-all">{offerCmd}</pre>}
-          <div className="pt-2 border-t border-slate-100">
-            <button onClick={maakOfferte} className="px-3 py-2 rounded-md bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700">
-              ⚡ Offerte rechtstreeks in Billit klaarzetten (concept)
-            </button>
-            {boMsg && <p className={"text-xs mt-1 " + (boOk ? "text-emerald-600" : "text-red-600")}>{boMsg}</p>}
-          </div>
+          {boMsg && <p className={"text-xs mt-1 " + (boOk ? "text-emerald-600" : "text-red-600")}>{boMsg}</p>}
         </div>
         <div>
           <label className={lbl}>Advies en motivering</label>
           <textarea className={inp + " min-h-20"} value={d.advies} onChange={(e) => set("advies", e.target.value)} />
         </div>
-      </section>
-
-      {/* EXPORT */}
-      <section className="rounded-lg border bg-white p-4 shadow-sm space-y-3">
-        <h2 className="font-semibold text-slate-700 text-sm uppercase tracking-wide">6 · Export naar offerte (Billit)</h2>
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => copy(summary, "Samenvatting gekopieerd")}
-            className="px-3 py-1.5 rounded-md bg-blue-600 text-white text-sm hover:bg-blue-700">Kopieer samenvatting</button>
-          <button onClick={() => copy(d.materials.map((m) => `${m.r || ""};${m.c};${m.q};${m.p}`).join("\n"), "CSV gekopieerd")}
-            className="px-3 py-1.5 rounded-md bg-slate-700 text-white text-sm hover:bg-slate-800">Kopieer materiaallijst (CSV)</button>
-          <button onClick={() => { const ok = confirm("Alle velden wissen?"); if (ok) { setD(initial); trySave(initial); } }}
-            className="px-3 py-1.5 rounded-md border border-slate-300 text-sm text-slate-600 hover:bg-slate-50">Nieuw dossier</button>
-        </div>
-        {copied && <p className="text-sm text-emerald-600 font-semibold">{copied}</p>}
-        <textarea readOnly value={summary} className={inp + " min-h-40 font-mono text-xs bg-slate-50"} />
       </section>
     </div>
   );
