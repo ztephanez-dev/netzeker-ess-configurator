@@ -29,18 +29,18 @@ const KC = 4.56; // usable kWh per Pylontech US5000
 
 // Billit Import-referenties (bron: configurator-rules.md, tab "Billit Import" van ESS_Pricing_Builder); p = eenheidsprijs excl. btw
 const REF = {
-  "Omv-3kVA": { c: "Leveringen en werken: wandmontage van 1 × MultiPlus-II 48/3000/35-32 GX (3 kVA) incl. DC-verdeling, eenfasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "1590.02" },
-  "Omv-5kVA": { c: "Leveringen en werken: wandmontage van 1 × MultiPlus-II 48/5000/70-50 GX (5 kVA) incl. DC-verdeling, eenfasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "1814.45" },
-  "Omv-9kVA": { c: "Leveringen en werken: wandmontage van 3 × MultiPlus-II 48/3000/35-32 in driefasige opstelling (totaal 9 kVA), waarvan 1 in GX-uitvoering, incl. DC-verdeling, driefasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "3473.06" },
-  "Omv-15kVA": { c: "Leveringen en werken: wandmontage van 3 × MultiPlus-II 48/5000/70-50 in driefasige opstelling (totaal 15 kVA), waarvan 1 in GX-uitvoering, incl. DC-verdeling, driefasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "4110.41" },
-  "Batt-5kWh": { c: "Pylontech US5000 LiFePO4-batterij (4,8 kWh)", p: "1050.00" },
-  "Bebat": { c: "Bebat-milieubijdrage Pylontech US5000 LiFePO4-batterij (39,7 kg per module)", p: "114.73" },
-  "Bkp-1P": { c: "Uitbreiding van de bestaande verdeelkast met een afzonderlijke backup kring voor essentiële verbruikers (1-fasig): aansluiting van de AC-out-uitgang op de geselecteerde kringen (afstand < 3 m), incl. bijkomende differentieelschakelaar en automatische schakelaar volgens het AREI", p: "243.20" },
-  "Bkp-3P": { c: "Uitbreiding van de bestaande verdeelkast met een afzonderlijke backup kring voor essentiële verbruikers (3-fasig): aansluiting van de AC-out-uitgang op de geselecteerde kringen (afstand < 3 m), incl. bijkomende differentieelschakelaar en automatische schakelaar volgens het AREI", p: "456.16" },
-  "MPPT-250/85": { c: "Victron SmartSolar MPPT 250/85 zonnelaadregelaar (max. 250 V PV-ingang, 85 A laadstroom), DC-gekoppeld aan het batterijsysteem en geïntegreerd in de GX-sturing en VRM-monitoring", p: "849.56" },
-  "Rack-4B": { c: "19\" batterijkast voor 4 × Pylontech US5000, afmetingen (b × d × h): 60 × 60 × 85 cm", p: "413.85" },
-  "Rack-6B": { c: "19\" batterijkast voor 6 × Pylontech US5000, afmetingen (b × d × h): 60 × 50 × 130 cm", p: "460.00" },
-  "NRG-3P": { c: "3-fasige bidirectionele energiemeter", p: "153.37" },
+  "Omv-3kVA": { c: "Leveringen en werken: wandmontage van 1 × MultiPlus-II 48/3000/35-32 GX (3 kVA) incl. DC-verdeling, eenfasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "" },
+  "Omv-5kVA": { c: "Leveringen en werken: wandmontage van 1 × MultiPlus-II 48/5000/70-50 GX (5 kVA) incl. DC-verdeling, eenfasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "" },
+  "Omv-9kVA": { c: "Leveringen en werken: wandmontage van 3 × MultiPlus-II 48/3000/35-32 in driefasige opstelling (totaal 9 kVA), waarvan 1 in GX-uitvoering, incl. DC-verdeling, driefasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "" },
+  "Omv-15kVA": { c: "Leveringen en werken: wandmontage van 3 × MultiPlus-II 48/5000/70-50 in driefasige opstelling (totaal 15 kVA), waarvan 1 in GX-uitvoering, incl. DC-verdeling, driefasige bidirectionele energiemeter, AC-beveiliging volgens het AREI, bekabeling/aansluiting op de verdeelkast (max. 3 m), configuratie (ESS), keuring en aanmelding bij Fluvius", p: "" },
+  "Batt-5kWh": { c: "Pylontech US5000 LiFePO4-batterij (4,8 kWh)", p: "" },
+  "Bebat": { c: "Bebat-milieubijdrage Pylontech US5000 LiFePO4-batterij (39,7 kg per module)", p: "" },
+  "Bkp-1P": { c: "Uitbreiding van de bestaande verdeelkast met een afzonderlijke backup kring voor essentiële verbruikers (1-fasig): aansluiting van de AC-out-uitgang op de geselecteerde kringen (afstand < 3 m), incl. bijkomende differentieelschakelaar en automatische schakelaar volgens het AREI", p: "" },
+  "Bkp-3P": { c: "Uitbreiding van de bestaande verdeelkast met een afzonderlijke backup kring voor essentiële verbruikers (3-fasig): aansluiting van de AC-out-uitgang op de geselecteerde kringen (afstand < 3 m), incl. bijkomende differentieelschakelaar en automatische schakelaar volgens het AREI", p: "" },
+  "MPPT-450/100": { c: "Victron SmartSolar MPPT 450/100 zonnelaadregelaar (max. 450 V PV-ingang, 100 A laadstroom), DC-gekoppeld aan het batterijsysteem en geïntegreerd in de GX-sturing en VRM-monitoring", p: "" },
+  "Rack-4B": { c: "19\" batterijkast voor 4 × Pylontech US5000, afmetingen (b × d × h): 60 × 60 × 85 cm", p: "" },
+  "Rack-6B": { c: "19\" batterijkast voor 6 × Pylontech US5000, afmetingen (b × d × h): 60 × 50 × 130 cm", p: "" },
+  "NRG-3P": { c: "3-fasige bidirectionele energiemeter", p: "" },
 };
 const mk = (r, q = 1) => ({ r, c: (REF[r] || {}).c || r, q, p: String((REF[r] || {}).p ?? "") });
 
@@ -68,11 +68,13 @@ function tryLoad() {
       kwh: { ...initial.kwh, ...s.kwh },
       netwerk: { ...initial.netwerk, ...s.netwerk },
       opts: { ...initial.opts, ...s.opts },
+      materials: (s.materials || initial.materials).map((m) => ({ ...m, p: "" })),
     };
   } catch { return initial; }
 }
 function trySave(d) {
-  try { localStorage.setItem("nz-ess-config", JSON.stringify(d)); } catch {}
+  // Prijzen worden nooit lokaal bewaard: strippen vóór opslag
+  try { localStorage.setItem("nz-ess-config", JSON.stringify({ ...d, materials: (d.materials || []).map((m) => ({ ...m, p: "" })) })); } catch {}
 }
 
 function App() {
@@ -217,6 +219,64 @@ function App() {
     } catch (e) { setBoMsg("Netwerkfout: " + String(e)); }
   };
 
+  // ---- Live prijzen uit Billit (nooit lokaal opgeslagen) ----
+  const [prijsMsg, setPrijsMsg] = useState(""); const [prijsOk, setPrijsOk] = useState(false);
+  const vulPrijzen = async (rows) => {
+    const r = await billitCall("GET", "/v1/products");
+    if (!r.ok) return { err: "Billit niet bereikbaar (status " + r.status + ")." };
+    let lijst = (r.j && (r.j.Items || (r.j.Result && r.j.Result.Items) || r.j)) || [];
+    if (!Array.isArray(lijst)) lijst = [];
+    let volgende = r.j ? (r.j.NextPageLink || (r.j.Result && r.j.Result.NextPageLink)) : null;
+    let pagina = 0;
+    while (volgende && pagina < 20) {
+      const r2 = await fetch(volgende, { headers: { "PartyID": String(b.partyId || ""), "ApiKey": String(b.key || "") } });
+      if (!r2.ok) break;
+      const j2 = await r2.json().catch(() => null);
+      const l2 = (j2 && (j2.Items || (j2.Result && j2.Result.Items))) || [];
+      if (Array.isArray(l2)) lijst = lijst.concat(l2);
+      volgende = j2 ? j2.NextPageLink : null;
+      pagina++;
+    }
+    if (!lijst.length) return { err: "Geen producten gevonden in Billit (controleer PartyID/sleutel)." };
+    const prijs = {};
+    for (const p of lijst) {
+      const ref = String(p.Reference || p.Code || "").trim();
+      if (ref && prijs[ref] === undefined) {
+        const v = p.PriceExcl ?? p.UnitPriceExcl ?? p.Price ?? null;
+        if (v !== null && v !== undefined) prijs[ref] = v;
+      }
+    }
+    const nieuw = rows.map((m) => ((m.r || "").trim() && (m.p || "") === "" && prijs[m.r.trim()] !== undefined) ? { ...m, p: String(prijs[m.r.trim()]) } : m);
+    const ontbrekend = [...new Set(rows.map((m) => (m.r || "").trim()).filter(Boolean))].filter((ref) => prijs[ref] === undefined);
+    return { rows: nieuw, ontbrekend };
+  };
+  const vulPrijzenVoor = async (rows) => {
+    if (!b.key) return;
+    try {
+      const pr = await vulPrijzen(rows);
+      if (pr.err || !pr.rows) return;
+      if (pr.rows.some((m, i) => String(m.p || "") !== String((rows[i] || {}).p || ""))) {
+        const n = { ...d, materials: pr.rows };
+        trySave(n); setD(n);
+      }
+    } catch {}
+  };
+  const genereerMaterials = async () => {
+    const rows = buildMaterials();
+    if (!b.key) {
+      const n = { ...d, materials: rows }; trySave(n); setD(n);
+      setPrijsOk(false); setPrijsMsg("Lijst gegenereerd zonder prijzen: vul de API-sleutel in bij ⚙ Billit-verbinding voor live prijzen.");
+      return;
+    }
+    setPrijsOk(false); setPrijsMsg("Materiaallijst genereren, prijzen ophalen uit Billit…");
+    const pr = await vulPrijzen(rows);
+    const n = { ...d, materials: pr.err ? rows : pr.rows };
+    trySave(n); setD(n);
+    if (pr.err) { setPrijsMsg(pr.err + " Lijst is gegenereerd zonder prijzen."); return; }
+    if (pr.ontbrekend.length) { setPrijsMsg("Prijzen opgehaald uit Billit; geen prijs gevonden voor: " + pr.ontbrekend.join(", ") + "."); return; }
+    setPrijsOk(true); setPrijsMsg("Materiaallijst gegenereerd, prijzen live uit Billit opgehaald.");
+  };
+
   // Belgische notatie: punt/komma als duizendscheiding ("4.000" of "4,000" = 4000), komma als decimaalteken ("4,5" = 4.5)
   const num = (v) => {
     let s = String(v ?? "").trim().replace(/\s/g, "");
@@ -271,7 +331,7 @@ function App() {
     if (d.opts.zekeringkast) rows.push({ r: "", c: "Extra zekeringkast", q: 1, p: "" });
     if (d.opts.andere) rows.push({ r: "", c: d.opts.andereTekst || "Andere", q: 1, p: "" });
     if (d.opts.backup) rows.push(mk(drie ? "Bkp-3P" : "Bkp-1P"));
-    if (d.pv === "nieuw") rows.push(mk("MPPT-250/85"));
+    if (d.pv === "nieuw") rows.push(mk("MPPT-450/100"));
     return rows;
   };
 
@@ -301,7 +361,7 @@ function App() {
       ? "Externe 3-fase energiemeter verplicht: de ESS meet alle drie de fasen en stuurt op het totaalverbruik. Injectie en back-up blijven beperkt tot de fase waarop de omvormer is aangesloten (bij 1 omvormer)."
       : "Meting via de interne energiemeter van de MultiPlus-II GX; geen externe energiemeter nodig." });
     if (three) t.push({ h: "3-fase installatie", b: "Bij 3-fase: alle drie de eenheden zelfde type en vermogen, via VE.Bus configuren als driefasensysteem. GX apparaat (Cerbo GX) nodig voor ESS-modus." });
-    if (d.pv === "nieuw") t.push({ h: "PV met MPPT", b: "Victron SmartSolar MPPT 250/85 (ref. MPPT-250/85) wordt opgenomen in de materiaallijst; controleer het kenmerk van het paneel tegen de max. 250 V PV-ingang." });
+    if (d.pv === "nieuw") t.push({ h: "PV met MPPT", b: "Victron SmartSolar MPPT 450/100 (ref. MPPT-450/100) wordt opgenomen in de materiaallijst; controleer het kenmerk van het paneel tegen de max. 450 V PV-ingang." });
     if (d.pv === "bestaand") t.push({ h: "Bestaande PV", b: "Bestaande omvormer (bv. SolarEdge) kan via Modbus TCP/SunSpec gekoppeld worden aan het GX apparaat, zodat de PV in het Victron-systeem zichtbaar wordt." });
     if (d.netwerk.tellerEthernet) t.push({ h: "Digitale teller", b: `Overbrug ${d.meterDist || "??"} m naar de teller met Ethernet; zonder ethernet gebruik een RS485-naar-Ethernet gateway.` });
     return t;
@@ -551,22 +611,23 @@ function App() {
           <h2 className="font-semibold text-slate-700 text-sm uppercase tracking-wide">5 · Materiaallijst</h2>
           <div className="flex gap-2">
             {[["GX3", "1× GX 3000"], ["GX5", "1× GX 5000"], ["3f3", "3-fase set"], ["bat", "+ US5000"], ["rak", "+ rack"]].map(([k, l]) => (
-              <button key={k} onClick={() => setD((s) => {
-                const m = [...s.materials];
+              <button key={k} onClick={() => {
+                const m = [...d.materials];
                 if (k === "GX3") m.push(mk("Omv-3kVA"));
                 if (k === "GX5") m.push(mk("Omv-5kVA"));
-                if (k === "3f3") m.push(mk(s.goals.ev || s.goals.wp ? "Omv-15kVA" : "Omv-9kVA"));
+                if (k === "3f3") m.push(mk(d.goals.ev || d.goals.wp ? "Omv-15kVA" : "Omv-9kVA"));
                 if (k === "bat") { m.push(mk("Batt-5kWh")); m.push(mk("Bebat")); }
                 if (k === "rak") m.push(mk("Rack-4B"));
-                const n = { ...s, materials: m }; trySave(n); return n;
-              })} className="text-xs px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100">{l}</button>
+                const n = { ...d, materials: m }; trySave(n); setD(n); vulPrijzenVoor(m);
+              }} className="text-xs px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100">{l}</button>
             ))}
           </div>
         </div>
-        <button onClick={() => { const n = { ...d, materials: buildMaterials() }; trySave(n); setD(n); }}
+        <button onClick={genereerMaterials}
           className="w-full px-3 py-2 rounded-md bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700">
-          ⚙ Genereer materiaallijst automatisch (op basis van ingevulde gegevens)
+          ⚙ Genereer materiaallijst automatisch (prijzen live uit Billit)
         </button>
+        {prijsMsg && <p className={"text-xs " + (prijsOk ? "text-emerald-600" : "text-red-600")}>{prijsMsg}</p>}
         <div className="space-y-2">
           {d.materials.map((m, i) => (
             <div key={i} className="flex gap-2 items-center">
