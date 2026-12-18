@@ -123,12 +123,39 @@ function App() {
       else setBMsg("Antwoord met status " + r.status + ": " + r.txt.slice(0, 200));
     } catch (e) { setBMsg("Geblokkeerd: de browser mag api.billit.be niet rechtstreeks aanroepen (CORS) of er is geen internet. (" + String(e) + ")"); }
   };
-  const vindKlant = async (naam) => {
+  const normNaam = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const vindKlant = async (naam, btw) => {
     const r = await billitCall("GET", "/v1/parties");
     if (!r.ok) return { err: "Billit niet bereikbaar (status " + r.status + ")." };
-    const lijst = (r.j && (r.j.Items || (r.j.Result && r.j.Result.Items) || r.j)) || [];
-    const hit = (Array.isArray(lijst) ? lijst : []).find((p) => String(p.Name || "").toLowerCase() === naam.toLowerCase());
-    return hit ? { id: hit.PartyID } : {};
+    let lijst = (r.j && (r.j.Items || (r.j.Result && r.j.Result.Items) || r.j)) || [];
+    if (!Array.isArray(lijst)) lijst = [];
+    let volgende = r.j ? (r.j.NextPageLink || (r.j.Result && r.j.Result.NextPageLink)) : null;
+    let pagina = 0;
+    while (volgende && pagina < 20) {
+      const r2 = await fetch(volgende, { headers: { "PartyID": String(b.partyId || ""), "ApiKey": String(b.key || "") } });
+      if (!r2.ok) break;
+      const j2 = await r2.json().catch(() => null);
+      const l2 = (j2 && (j2.Items || (j2.Result && j2.Result.Items))) || [];
+      if (Array.isArray(l2)) lijst = lijst.concat(l2);
+      volgende = j2 ? j2.NextPageLink : null;
+      pagina++;
+    }
+    const n = normNaam(naam);
+    const bN = btw ? String(btw).replace(/[^A-Za-z0-9]/g, "").toUpperCase() : "";
+    if (bN) {
+      for (const p of lijst) {
+        const pv = String(p.VATNumber || p.VAT || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+        if (pv && pv === bN) return { id: p.PartyID, match: "btw" };
+      }
+    }
+    if (n) {
+      for (const p of lijst) {
+        if (normNaam(p.Name) === n) return { id: p.PartyID, match: "naam" };
+        const cn = normNaam([p.ContactFirstName, p.ContactLastName].filter(Boolean).join(" "));
+        if (cn && cn === n) return { id: p.PartyID, match: "naam" };
+      }
+    }
+    return { geen: lijst.length };
   };
   const maakKlant = async () => {
     if (!b.key) { setBkOk(false); setBkMsg("Vul eerst de API-sleutel in bij ⚙ Billit-verbinding."); return; }
@@ -137,9 +164,10 @@ function App() {
     const naam = (fn + " " + ln).trim();
     setBkOk(false); setBkMsg("Klant zoeken/aanmaken in Billit…");
     try {
-      const bestaat = await vindKlant(naam);
+      const bestaat = await vindKlant(naam, d.custType === "onderneming" ? d.vat.trim() : "");
       if (bestaat.err) { setBkMsg(bestaat.err); return; }
-      if (bestaat.id) { saveB({ customerId: String(bestaat.id) }); setBkOk(true); setBkMsg("Staat al in Billit: PartyID " + bestaat.id + "."); return; }
+      if (bestaat.id) { saveB({ customerId: String(bestaat.id) }); setBkOk(true); setBkMsg("Staat al in Billit: PartyID " + bestaat.id + " (gevonden op " + (bestaat.match === "btw" ? "BTW-nummer" : "naam") + ")."); return; }
+      setBkMsg("Geen bestaande klant gevonden (" + (bestaat.geen || "?") + " partijen gecontroleerd), klant wordt aangemaakt…");
       const sm = d.street.trim().match(/^(.*?)\s+(\d+\S*)$/);
       const body = {
         PartyType: "Customer", Name: naam, ContactFirstName: fn, ContactLastName: ln,
@@ -170,7 +198,7 @@ function App() {
       let custId = b.customerId;
       if (!custId) {
         if (!naam) { setBoMsg("Vul de klantnaam in of maak eerst de klant aan (knop in sectie 1)."); return; }
-        const bestaat = await vindKlant(naam);
+        const bestaat = await vindKlant(naam, d.custType === "onderneming" ? d.vat.trim() : "");
         if (bestaat.err) { setBoMsg(bestaat.err); return; }
         if (!bestaat.id) { setBoMsg("Klant staat nog niet in Billit: maak eerst de klant aan (knop in sectie 1)."); return; }
         custId = String(bestaat.id);
