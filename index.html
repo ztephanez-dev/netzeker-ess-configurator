@@ -436,33 +436,7 @@ function App() {
           </div>
         </div>
         <div className="pt-2 border-t border-slate-100">
-          <button
-            onClick={() => {
-              const fn = d.firstName.trim(), ln = d.lastName.trim();
-              if (!fn || !ln) { setDriveMsg("Vul eerst voornaam en achternaam in."); return; }
-              const naam = `ESS - ${fn}-${ln}`;
-              const adres = [d.street.trim(), [d.postcode.trim(), d.city.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-              const regels = [
-                `maak klantenmap ${fn} ${ln}`,
-                `Type: ${d.custType}`,
-                adres ? `Adres: ${adres}` : "",
-                d.email.trim() ? `E-mail: ${d.email.trim()}` : "",
-                d.phone.trim() ? `Telefoon: ${d.phone.trim()}` : "",
-                d.custType === "onderneming" && d.vat.trim() ? `BTW: ${d.vat.trim()}` : "",
-              ].filter(Boolean);
-              const cmd = regels.join("\n");
-              try {
-                navigator.clipboard.writeText(cmd)
-                  .then(() => { setDriveCmd(""); setDriveMsg(`Mapnaam "${naam}": opdracht met klantgegevens gekopieerd. Plak ze in de chat (geef er de Billit-sandbox-sleutel bij) om de Drive-map én de Billit-klant aan te maken.`); })
-                  .catch(() => { setDriveCmd(cmd); setDriveMsg("Kopieer automatisch mislukt: selecteer en kopieer de opdracht hieronder zelf."); });
-              } catch { setDriveCmd(cmd); setDriveMsg("Kopieer automatisch mislukt: selecteer en kopieer de opdracht hieronder zelf."); }
-            }}
-            className="px-3 py-2 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">
-            📁 Drive-map + Billit-klant voorbereiden (ESS - Voornaam-Achternaam)
-          </button>
-          {driveMsg && <p className="text-xs text-slate-500 mt-1">{driveMsg}</p>}
-          {driveCmd && <pre className="mt-1 p-2 bg-slate-100 rounded text-xs text-slate-700 whitespace-pre-wrap select-all">{driveCmd}</pre>}
-          <div className="pt-2 border-t border-slate-100">
+                    <div className="pt-2 border-t border-slate-100">
             <button onClick={maakKlant} className="px-3 py-2 rounded-md bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700">
               ⚡ Klant rechtstreeks in Billit aanmaken
             </button>
