@@ -89,8 +89,8 @@ function App() {
   // ---- Billit rechtstreeks vanuit de browser (sleutel uit Proton Pass) ----
   const [b, setB] = useState(() => {
     let opgeslagen = {}; try { opgeslagen = JSON.parse(localStorage.getItem("nz-ess-billit")) || {}; } catch {}
-    const basis = { key: "", partyId: opgeslagen.partyId || "10545511", remember: true, open: false, customerId: "" };
-    return opgeslagen.key ? { ...basis, key: opgeslagen.key, remember: opgeslagen.remember !== false } : basis;
+    const basis = { key: "", partyId: opgeslagen.partyId || "10545511", remember: false, open: false, customerId: "" };
+    return opgeslagen.key ? { ...basis, key: opgeslagen.key, remember: opgeslagen.remember === true } : basis;
   });
   const saveB = (nb) => setB((s) => {
     const n = { ...s, ...nb };
