@@ -230,7 +230,7 @@ function App() {
         }
         for (const ref of nodig) {
           const txt = perRef[ref] ? String(perRef[ref].Description || "").trim() : "";
-          if (txt) infoLines.push({ Description: txt, Quantity: 1, UnitPriceExcl: 0, VATPercentage: 6 });
+          if (txt) infoLines.push({ Description: txt }); // tekstblok: geen aantal, prijs of btw
           else infoOntbreekt.push(ref);
         }
       }
