@@ -242,7 +242,7 @@ function App() {
     for (const p of lijst) {
       const ref = String(p.Reference || p.Code || "").trim();
       if (ref && prijs[ref] === undefined) {
-        const v = p.PriceExcl ?? p.UnitPriceExcl ?? p.Price ?? null;
+        const v = p.AmountExcl ?? p.PriceExcl ?? p.UnitPriceExcl ?? p.Price ?? null;
         if (v !== null && v !== undefined) prijs[ref] = v;
       }
     }
