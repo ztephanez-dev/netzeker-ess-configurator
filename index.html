@@ -202,7 +202,39 @@ function App() {
         if (!bestaat.id) { setBoMsg("Klant staat nog niet in Billit: maak eerst de klant aan (knop in sectie 1)."); return; }
         custId = String(bestaat.id);
       }
-      const lines = rows.map((m) => ({ Description: (m.c || m.r || "").trim(), Quantity: num(m.q) || 1, UnitPriceExcl: num(m.p), VATPercentage: 6 }));
+      // Offerteregels: eerst alle producten behalve Bebat, daarna per product het
+      // passende beschrijvingsblok (INFO-product uit Billit, 0 €, elk 1×), en finaal Bebat.
+      const isBebat = (m) => (m.r || "").trim().toUpperCase() === "BEBAT";
+      const productRows = rows.filter((m) => !isBebat(m));
+      const bebatRows = rows.filter(isBebat);
+      const regel = (m) => ({ Description: (m.c || m.r || "").trim(), Quantity: num(m.q) || 1, UnitPriceExcl: num(m.p), VATPercentage: 6 });
+      const INFO_MAP = {
+        "Omv-3kVA": "INFO-MPII-3KVA", "Omv-9kVA": "INFO-MPII-3KVA",
+        "Omv-5kVA": "INFO-MPII-5KVA", "Omv-15kVA": "INFO-MPII-5KVA",
+        "Batt-5kWh": "INFO-PYLON-5KWH",
+        "MPPT-450/100": "INFO-MPPT-RS-450/100",
+      };
+      const nodig = [];
+      for (const m of productRows) {
+        const info = INFO_MAP[(m.r || "").trim()];
+        if (info && nodig.indexOf(info) === -1) nodig.push(info);
+      }
+      let infoLines = []; const infoOntbreekt = [];
+      if (nodig.length) {
+        const cat = await haalCatalogus();
+        if (cat.err) { setBoMsg(cat.err); return; }
+        const perRef = {};
+        for (const p of cat.items) {
+          const ref = String(p.Reference || "").trim();
+          if (ref && perRef[ref] === undefined) perRef[ref] = p;
+        }
+        for (const ref of nodig) {
+          const txt = perRef[ref] ? String(perRef[ref].Description || "").trim() : "";
+          if (txt) infoLines.push({ Description: txt, Quantity: 1, UnitPriceExcl: 0, VATPercentage: 6 });
+          else infoOntbreekt.push(ref);
+        }
+      }
+      const lines = [...productRows.map(regel), ...infoLines, ...bebatRows.map(regel)];
       const adres = [d.street.trim(), [d.postcode.trim(), d.city.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", ");
       const iso = (dt) => dt.toISOString().slice(0, 10);
       const r = await billitCall("POST", "/v1/orders", {
@@ -214,14 +246,15 @@ function App() {
       });
       if (r.ok) {
         const id = r.txt.trim();
-        setBoOk(true); setBoMsg("Conceptofferte aangemaakt in Billit: " + (/^\d+$/.test(id) ? "OrderID " + id : "OK") + " (niet verzonden).");
+        setBoOk(true); setBoMsg("Conceptofferte aangemaakt in Billit: " + (/^\d+$/.test(id) ? "OrderID " + id : "OK") + " (niet verzonden)."
+          + (infoOntbreekt.length ? " Let op: beschrijving ontbreekt in Billit: " + infoOntbreekt.join(", ") + " (eerst syncen: BillitExp → Producten syncen)." : ""));
       } else setBoMsg("Mislukt (status " + r.status + "): " + r.txt.slice(0, 300));
     } catch (e) { setBoMsg("Netwerkfout: " + String(e)); }
   };
 
   // ---- Live prijzen uit Billit (nooit lokaal opgeslagen) ----
   const [prijsMsg, setPrijsMsg] = useState(""); const [prijsOk, setPrijsOk] = useState(false);
-  const vulPrijzen = async (rows) => {
+  const haalCatalogus = async () => {
     const r = await billitCall("GET", "/v1/products");
     if (!r.ok) return { err: "Billit niet bereikbaar (status " + r.status + ")." };
     let lijst = (r.j && (r.j.Items || (r.j.Result && r.j.Result.Items) || r.j)) || [];
@@ -238,6 +271,12 @@ function App() {
       pagina++;
     }
     if (!lijst.length) return { err: "Geen producten gevonden in Billit (controleer PartyID/sleutel)." };
+    return { items: lijst };
+  };
+  const vulPrijzen = async (rows) => {
+    const cat = await haalCatalogus();
+    if (cat.err) return { err: cat.err };
+    const lijst = cat.items;
     const prijs = {};
     for (const p of lijst) {
       const ref = String(p.Reference || p.Code || "").trim();
